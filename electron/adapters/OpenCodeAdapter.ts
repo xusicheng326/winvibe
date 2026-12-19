@@ -142,17 +142,20 @@ export class OpenCodeAdapter implements AgentAdapter {
     const logStat = this.statOrNull(this.logPath);
     const dbStat = this.statOrNull(this.dbPath);
     const walStat = this.statOrNull(`${this.dbPath}-wal`);
+    const shmStat = this.statOrNull(`${this.dbPath}-shm`);
 
+    // 活跃/陈旧阈值只参考数据文件（log/db/-wal）；-shm 仅参与签名变化检测
     let latestMtime = 0;
     if (logStat) latestMtime = Math.max(latestMtime, logStat.mtimeMs);
     if (dbStat) latestMtime = Math.max(latestMtime, dbStat.mtimeMs);
     if (walStat) latestMtime = Math.max(latestMtime, walStat.mtimeMs);
 
-    // size 一并纳入签名：日志截断/轮转（size 变小）也视为 changed
+    // size 一并纳入签名：日志截断/轮转（size 变小）也视为 changed；含 WAL / SHM
     const key = [
       logStat ? `L:${logStat.mtimeMs}:${logStat.size}` : 'L:-',
       dbStat ? `D:${dbStat.mtimeMs}:${dbStat.size}` : 'D:-',
       walStat ? `W:${walStat.mtimeMs}:${walStat.size}` : 'W:-',
+      shmStat ? `S:${shmStat.mtimeMs}:${shmStat.size}` : 'S:-',
     ].join('|');
 
     return {
