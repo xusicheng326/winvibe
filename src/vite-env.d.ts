@@ -59,6 +59,7 @@ export interface WinVibeAPI {
   clearAuditHistory: () => void;
   onAuditHistoryUpdated: (callback: (records: AuditRecord[]) => void) => () => void;
   getActivePlan: () => Promise<ActivePlan | null>;
+  getActiveAgents?: () => Promise<any[]>;
   getTelemetry?: () => Promise<any>;
   onTelemetryUpdated?: (callback: (telemetry: any) => void) => () => void;
   focusWindow: (pid?: number, nameHint?: string, cwdHint?: string) => void;

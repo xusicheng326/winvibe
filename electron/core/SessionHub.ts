@@ -7,6 +7,7 @@ export class SessionHub {
   private targetSessionId: string | null = null;
   private onSessionsChangeCallback?: (sessions: AgentInstance[]) => void;
   private onDecisionChangeCallback?: (queue: DecisionPayload[]) => void;
+  private lastSessionsSnapshot = '';
 
   public setCallbacks(
     onSessionsChange: (sessions: AgentInstance[]) => void,
@@ -163,10 +164,38 @@ export class SessionHub {
     this.emitDecisions();
   }
 
+  // 去重键：仅取可展示字段并按值序列化，排除随 mtime 变化的 startTime，
+  // 避免无关日志写入导致快照“假变化”而无意义重推。
+  private static snapshotKey(sessions: AgentInstance[]): string {
+    return JSON.stringify(sessions.map(s => ({
+      id: s.id,
+      sessionId: s.sessionId,
+      name: s.name,
+      agentType: s.agentType,
+      status: s.status,
+      lastMessage: s.lastMessage,
+      pid: s.pid,
+      cwd: s.cwd,
+      source: s.source,
+      metrics: s.metrics,
+    })));
+  }
+
   private emitSessions() {
-    if (this.onSessionsChangeCallback) {
-      this.onSessionsChangeCallback(this.getAllSessions());
-    }
+    if (!this.onSessionsChangeCallback) return;
+    const sessions = this.getAllSessions();
+    // 去重推送：可展示快照未变化时不触发回调，
+    // 从而不产生无谓的 active-agents-sync IPC、托盘刷新与整表重渲染。
+    const snapshot = SessionHub.snapshotKey(sessions);
+    if (snapshot === this.lastSessionsSnapshot) return;
+    this.lastSessionsSnapshot = snapshot;
+    this.onSessionsChangeCallback(sessions);
+  }
+
+  // 强制全量广播（绕过去重）：用于窗口冷启动/渲染进程重载后补发一次完整快照
+  public broadcastSessions(): void {
+    this.lastSessionsSnapshot = '';
+    this.emitSessions();
   }
 
   private emitDecisions() {

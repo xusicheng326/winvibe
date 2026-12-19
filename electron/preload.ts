@@ -14,6 +14,7 @@ export interface WinVibeAPI {
   onAgentQuickFeedback: (callback: (data: any) => void) => () => void;
   getAuditHistory: () => Promise<any[]>;
   getActivePlan: () => Promise<any | null>;
+  getActiveAgents: () => Promise<any[]>;
   getTelemetry: () => Promise<any>;
   onTelemetryUpdated: (callback: (telemetry: any) => void) => () => void;
   clearAuditHistory: () => void;
@@ -78,6 +79,7 @@ const api: WinVibeAPI = {
   },
   getAuditHistory: () => ipcRenderer.invoke('get-audit-history'),
   getActivePlan: () => ipcRenderer.invoke('get-active-plan'),
+  getActiveAgents: () => ipcRenderer.invoke('get-active-agents'),
   getTelemetry: () => ipcRenderer.invoke('get-telemetry'),
   onTelemetryUpdated: (callback: (telemetry: any) => void) => {
     const handler = (_: any, data: any) => callback(data);

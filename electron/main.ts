@@ -41,21 +41,8 @@ const previousStatuses = new Map<string, string>();
 
 app.whenReady().then(async () => {
   const isDev = process.argv.includes('--dev');
-  windowManager.createWindow(isDev);
-  trayManager.init();
-  shortcutManager.register();
 
-  // 启动本地 HTTP 守护服务 (18989 端口)
-  await httpDaemon.start();
-
-  // 启动各 Agent 适配器与轻量进程感知
-  await agyAdapter.init();
-  await opencodeAdapter.init();
-  await hermesAdapter.init();
-  await cursorAdapter.init();
-  processWatcher.start();
-
-  // 会话与队列双向同步回调
+  // 会话与队列双向同步回调（先于建窗口/适配器 init 注册，避免首次同步被丢弃）
   sessionHub.setCallbacks(
     (sessions) => {
       windowManager.sendToRenderer('active-agents-sync', sessions);
@@ -73,6 +60,11 @@ app.whenReady().then(async () => {
         }
         previousStatuses.set(s.id, s.status);
       }
+      // 清理已移除会话的状态记录，避免同 id 复用时误判 running→completed 误弹通知
+      const alive = new Set(sessions.map(s => s.id));
+      for (const id of Array.from(previousStatuses.keys())) {
+        if (!alive.has(id)) previousStatuses.delete(id);
+      }
     },
     (decisions) => {
       trayManager.updateMenu();
@@ -87,6 +79,24 @@ app.whenReady().then(async () => {
       }
     }
   );
+
+  const win = windowManager.createWindow(isDev);
+  // 冷启动/渲染进程重载：页面加载完成后主动补发一次全量会话快照（绕过去重）
+  win.webContents.on('did-finish-load', () => {
+    sessionHub.broadcastSessions();
+  });
+  trayManager.init();
+  shortcutManager.register();
+
+  // 启动本地 HTTP 守护服务 (18989 端口)
+  await httpDaemon.start();
+
+  // 启动各 Agent 适配器与轻量进程感知
+  await agyAdapter.init();
+  await opencodeAdapter.init();
+  await hermesAdapter.init();
+  await cursorAdapter.init();
+  processWatcher.start();
 
   // 审计记录变更同步
   auditService.setOnUpdate((history) => {
@@ -155,6 +165,11 @@ function setupIpcHandlers() {
 
   ipcMain.handle('get-telemetry', () => {
     return telemetryService.getGlobalTelemetry(sessionHub.getAllSessions().length);
+  });
+
+  // 初始/重建快照主动拉取入口：绕过去重，确保窗口重载后仍能拿到全量列表
+  ipcMain.handle('get-active-agents', () => {
+    return sessionHub.getAllSessions();
   });
 }
 

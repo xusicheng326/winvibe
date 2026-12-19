@@ -22,6 +22,8 @@ export default function App() {
   const [auditList, setAuditList] = useState<AuditRecord[]>([]);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  // 是否已收到实时推送：用于丢弃迟到的初始快照拉取，避免竞态覆盖
+  const hasReceivedSyncRef = useRef(false);
 
   const currentDecision = decisionQueue[0] || null;
 
@@ -41,6 +43,8 @@ export default function App() {
   }, [shouldCaptureMouse]);
 
   useEffect(() => {
+    let cancelled = false;
+
     window.winvibe?.getActivePlan?.().then((plan) => {
       if (plan) setActivePlan(plan);
     }).catch(() => {});
@@ -52,6 +56,17 @@ export default function App() {
     window.winvibe?.getAuditHistory?.().then((history) => {
       if (history) setAuditList(history);
     }).catch(() => {});
+
+    // 拉取初始会话快照：避免增量去重后窗口重载/刷新时列表为空；
+    // 已卸载或已收到实时推送则丢弃迟到结果，防止旧快照覆盖新状态
+    window.winvibe?.getActiveAgents?.().then((agents) => {
+      if (cancelled || hasReceivedSyncRef.current) return;
+      if (agents) setAgents(agents);
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 联动主进程物理窗口尺寸与失焦自动收起
@@ -90,6 +105,7 @@ export default function App() {
     });
 
     const unsubSync = window.winvibe?.onActiveAgentsSync?.((syncedAgents) => {
+      hasReceivedSyncRef.current = true;
       setAgents(syncedAgents || []);
     });
 
