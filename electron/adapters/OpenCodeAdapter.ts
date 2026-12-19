@@ -76,6 +76,15 @@ export class OpenCodeAdapter implements AgentAdapter {
   }
 
   public async init(): Promise<void> {
+    // 防重入：重复 init 时先释放旧的监听与定时器，避免句柄/定时器泄漏
+    if (this.watcher) {
+      this.watcher.close();
+      this.watcher = null;
+    }
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
     this.checkStatus();
     try {
       const shareDir = path.dirname(this.dbPath);

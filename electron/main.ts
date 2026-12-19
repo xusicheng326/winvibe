@@ -41,7 +41,11 @@ const previousStatuses = new Map<string, string>();
 
 app.whenReady().then(async () => {
   const isDev = process.argv.includes('--dev');
-  windowManager.createWindow(isDev);
+  const win = windowManager.createWindow(isDev);
+  // 冷启动/渲染进程重载：页面加载完成后主动补发一次全量会话快照（绕过去重）
+  win.webContents.on('did-finish-load', () => {
+    sessionHub.broadcastSessions();
+  });
   trayManager.init();
   shortcutManager.register();
 
@@ -72,6 +76,13 @@ app.whenReady().then(async () => {
           );
         }
         previousStatuses.set(s.id, s.status);
+      }
+      // 清理已移除会话的状态记录，避免同 id 复用时误判 running→completed 误弹通知
+      if (previousStatuses.size > sessions.length) {
+        const alive = new Set(sessions.map(s => s.id));
+        for (const id of Array.from(previousStatuses.keys())) {
+          if (!alive.has(id)) previousStatuses.delete(id);
+        }
       }
     },
     (decisions) => {
