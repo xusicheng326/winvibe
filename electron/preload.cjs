@@ -86,6 +86,9 @@ const api = {
   getActivePlan: () => {
     return ipcRenderer.invoke('get-active-plan');
   },
+  getActiveAgents: () => {
+    return ipcRenderer.invoke('get-active-agents');
+  },
   getTelemetry: () => {
     return ipcRenderer.invoke('get-telemetry');
   },

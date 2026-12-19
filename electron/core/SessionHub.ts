@@ -7,6 +7,7 @@ export class SessionHub {
   private targetSessionId: string | null = null;
   private onSessionsChangeCallback?: (sessions: AgentInstance[]) => void;
   private onDecisionChangeCallback?: (queue: DecisionPayload[]) => void;
+  private lastSessionsSnapshot = '';
 
   public setCallbacks(
     onSessionsChange: (sessions: AgentInstance[]) => void,
@@ -164,9 +165,14 @@ export class SessionHub {
   }
 
   private emitSessions() {
-    if (this.onSessionsChangeCallback) {
-      this.onSessionsChangeCallback(this.getAllSessions());
-    }
+    if (!this.onSessionsChangeCallback) return;
+    const sessions = this.getAllSessions();
+    // 去重推送：快照（含状态/消息/Token/顺序）未变化时不触发回调，
+    // 从而不产生无谓的 active-agents-sync IPC、托盘刷新与整表重渲染。
+    const snapshot = JSON.stringify(sessions);
+    if (snapshot === this.lastSessionsSnapshot) return;
+    this.lastSessionsSnapshot = snapshot;
+    this.onSessionsChangeCallback(sessions);
   }
 
   private emitDecisions() {

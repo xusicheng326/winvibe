@@ -156,6 +156,11 @@ function setupIpcHandlers() {
   ipcMain.handle('get-telemetry', () => {
     return telemetryService.getGlobalTelemetry(sessionHub.getAllSessions().length);
   });
+
+  // 初始/重建快照主动拉取入口：绕过去重，确保窗口重载后仍能拿到全量列表
+  ipcMain.handle('get-active-agents', () => {
+    return sessionHub.getAllSessions();
+  });
 }
 
 app.on('second-instance', () => {

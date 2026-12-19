@@ -52,6 +52,11 @@ export default function App() {
     window.winvibe?.getAuditHistory?.().then((history) => {
       if (history) setAuditList(history);
     }).catch(() => {});
+
+    // 拉取初始会话快照：避免增量去重后窗口重载/刷新时列表为空
+    window.winvibe?.getActiveAgents?.().then((agents) => {
+      if (agents) setAgents(agents);
+    }).catch(() => {});
   }, []);
 
   // 联动主进程物理窗口尺寸与失焦自动收起
