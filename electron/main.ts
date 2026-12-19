@@ -78,11 +78,9 @@ app.whenReady().then(async () => {
         previousStatuses.set(s.id, s.status);
       }
       // 清理已移除会话的状态记录，避免同 id 复用时误判 running→completed 误弹通知
-      if (previousStatuses.size > sessions.length) {
-        const alive = new Set(sessions.map(s => s.id));
-        for (const id of Array.from(previousStatuses.keys())) {
-          if (!alive.has(id)) previousStatuses.delete(id);
-        }
+      const alive = new Set(sessions.map(s => s.id));
+      for (const id of Array.from(previousStatuses.keys())) {
+        if (!alive.has(id)) previousStatuses.delete(id);
       }
     },
     (decisions) => {
