@@ -256,12 +256,21 @@ export class OpenCodeAdapter implements AgentAdapter {
       }
 
       // 1. 读取 SQLite 权威元数据（库不存在或读取失败均不影响后续日志检测）
+      //    dbReadFailed 仅对「可重试」的打开/查询异常置位（如 SQLITE_BUSY）；
+      //    node:sqlite 在 ESM 下不可用属永久降级，不计为可重试失败。
       let dbMeta: ParsedSnapshot['dbMeta'] = null;
+      let dbReadFailed = false;
       if (signature.dbExists) {
+        let DatabaseSync: any = null;
         try {
-          const { DatabaseSync } = require('node:sqlite');
-          const db = new DatabaseSync(this.dbPath, { open: true, readOnly: true });
+          ({ DatabaseSync } = require('node:sqlite'));
+        } catch {
+          DatabaseSync = null;
+        }
+        if (DatabaseSync) {
+          let db: any = null;
           try {
+            db = new DatabaseSync(this.dbPath, { open: true, readOnly: true });
             const row: any = db.prepare('SELECT id, directory, title, model, tokens_input, tokens_output, time_updated FROM session ORDER BY time_updated DESC LIMIT 1').get();
             if (row) {
               let modelId = 'qwen';
@@ -280,10 +289,14 @@ export class OpenCodeAdapter implements AgentAdapter {
                 modelId,
               };
             }
+          } catch {
+            dbReadFailed = true;
           } finally {
-            db.close();
+            if (db) {
+              try { db.close(); } catch {}
+            }
           }
-        } catch {}
+        }
       }
 
       // 2. 倒序流式解析日志尾部，提取最新原子事件与元数据（fd 必在 finally 关闭）
@@ -369,11 +382,6 @@ export class OpenCodeAdapter implements AgentAdapter {
         dbMeta,
       };
 
-      // 深扫成功后才提交签名与缓存，读取失败时下次仍能重试
-      this.lastSignature = signature.key;
-      this.cachedSnapshot = snapshot;
-      this.lastScanErrorAt = 0;
-
       // 遥测 Token 消耗上报（仅深扫时进行，避免空跑 tick 重复上报）
       if (this.telemetryService && dbMeta && (dbMeta.tokensInput || dbMeta.tokensOutput)) {
         const displayId = rawSessionId ? `opencode-${rawSessionId.slice(0, 8)}` : 'opencode-main';
@@ -387,6 +395,16 @@ export class OpenCodeAdapter implements AgentAdapter {
 
       const instance = this.buildInstance(snapshot, derived, pid, signature.latestMtime);
       this.publish(instance, derived);
+
+      // 仅当本次深扫（含 db 读取）真正成功才提交签名与缓存；
+      // db 读取失败时保留退避，文件签名未变也会在 1s 后重试，不永久吞掉状态。
+      if (!dbReadFailed) {
+        this.lastSignature = signature.key;
+        this.cachedSnapshot = snapshot;
+        this.lastScanErrorAt = 0;
+      } else {
+        this.lastScanErrorAt = Date.now();
+      }
     } catch (err) {
       this.lastScanErrorAt = Date.now();
       console.warn('[OpenCodeAdapter] 状态感知异常:', err);
